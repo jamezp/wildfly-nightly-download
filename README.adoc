@@ -42,6 +42,20 @@ To build this project you simply need to run:
 npm run build
 ----
 
+Build with the Node version in the `devEngines.runtime` field of `package.json`. CI and the release workflow read
+that field, and `action.yml` runs `dist/index.js` on the same major. Building on a different major can produce a
+`dist/index.js` that differs from the one CI expects, so `npm ci` and `npm install` fail when your Node version does
+not match. Switch versions and run the command again. Enforcement requires npm 11 or later; on an older npm the
+install succeeds and CI catches the mismatch instead.
+
+If you use mise, enable idiomatic version files for Node.js once. mise then reads `devEngines.runtime` and switches
+to the right version when you enter the repository:
+
+[source,bash]
+----
+mise settings add idiomatic_version_file_enable_tools node
+----
+
 The compiled `dist/index.js` is committed to the repository, since GitHub Actions runs it directly with no install or
 build step of its own. CI verifies `dist/` is up to date on every PR by rebuilding and diffing it, so any change to
 `src/` must be accompanied by a rebuilt, committed `dist/index.js`. You can run the same check locally with:
@@ -50,6 +64,53 @@ build step of its own. CI verifies `dist/` is up to date on every PR by rebuildi
 ----
 npm run verify:dist
 ----
+
+== Updating dependencies
+
+Dependabot updates `package.json` and `package-lock.json`. It does not rebuild `dist/index.js`. When the updated
+dependency is part of the bundle, CI rebuilds `dist/` from the new dependency and the result differs from the
+committed file, so `Verify dist/ is up to date` fails. Merging without a rebuild would leave consumers running the
+old bundle, so the failure is correct: the pull request has no effect until you rebuild.
+
+Expect the failure for these dependencies:
+
+[cols="1,1,2"]
+|===
+| Dependency | In `dist/index.js` | Rebuild needed
+
+| `@actions/core`
+| Yes, bundled
+| Yes
+
+| `@actions/tool-cache`
+| Yes, bundled
+| Yes
+
+| `@vercel/ncc`
+| It is the bundler
+| Yes
+
+| `prettier`
+| No, formats `src/` only
+| No
+|===
+
+To fix such a pull request, rebuild `dist/` on its branch and commit the result:
+
+[source,bash]
+----
+gh pr checkout <number>
+npm ci
+npm run build
+git commit -am 'Rebuild dist/'
+git push
+----
+
+Review the `src/` and lockfile changes, not the `dist/index.js` diff. The bundle is minified, so a dependency update
+rewrites most of the file even when behaviour does not change.
+
+Pushing to a Dependabot branch stops Dependabot from rebasing it. To pick up a later version of the same dependency,
+comment `@dependabot recreate` on the pull request and rebuild again.
 
 == Testing
 
