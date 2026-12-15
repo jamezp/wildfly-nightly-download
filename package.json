@@ -30,7 +30,7 @@
         }
     },
     "devDependencies": {
-        "@vercel/ncc": "^0.38.4",
+        "@vercel/ncc": "^0.45.1",
         "prettier": "^3.10.2"
     }
 }
